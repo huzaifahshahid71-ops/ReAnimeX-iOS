@@ -16,24 +16,9 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            NavigationStack {
-                AnimeWebView(address: siteURL, adBlockEnabled: adBlockEnabled, onWebViewReady: { browser = $0 })
-                    .navigationTitle("Watch").navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Label("Re:anime X", systemImage: "play.rectangle.fill").font(.headline)
-                        }
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Menu {
-                                Button { openCurrentMediaInPlayer() } label: { Label("Play in native player", systemImage: "play.rectangle") }
-                                Button { downloadCurrentMedia() } label: { Label("Download current video", systemImage: "arrow.down.to.line") }
-                                Button { tab = 1 } label: { Label("Downloads", systemImage: "folder") }
-                            } label: {
-                                Image(systemName: "ellipsis.circle").font(.title3).padding(6).reGlass(in: Circle())
-                            }
-                        }
-                    }
-            }.tabItem { Label("Watch", systemImage: "play.rectangle") }.tag(0)
+            AnimeWebView(address: siteURL, adBlockEnabled: adBlockEnabled, onWebViewReady: { browser = $0 })
+                .toolbar(.hidden, for: .navigationBar)
+                .tabItem { Label("Watch", systemImage: "play.rectangle.fill") }.tag(0)
 
             DownloadsView().environmentObject(downloads)
                 .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
@@ -41,7 +26,9 @@ struct RootView: View {
             SettingsView(siteURL: $siteURL, adBlockEnabled: $adBlockEnabled)
                 .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(2)
         }
-        .tint(.purple)
+        .tint(Color(red: 0.67, green: 0.96, blue: 0.02))
+        .toolbarBackground(Color.black, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .fullScreenCover(item: $playerTarget) { target in
             NavigationStack {
                 VideoPlayerView(url: target.url, title: target.url.lastPathComponent)
@@ -87,7 +74,7 @@ struct SettingsView: View {
                         Image(systemName: "play.rectangle.fill")
                             .font(.system(size: 27, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 58, height: 58)
-                            .background(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
+                            .background(LinearGradient(colors: [Color(red: 0.72, green: 1.0, blue: 0.0), Color(red: 0.42, green: 0.78, blue: 0.0)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Re:anime X").font(.headline)
                             Text("Unofficial iOS companion").font(.caption).foregroundStyle(.secondary)

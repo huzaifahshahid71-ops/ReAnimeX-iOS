@@ -14,6 +14,12 @@ struct AnimeWebView: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: config)
         web.allowsBackForwardNavigationGestures = true
+        web.isOpaque = false
+        web.backgroundColor = .black
+        web.scrollView.backgroundColor = .black
+        web.scrollView.contentInsetAdjustmentBehavior = .automatic
+        web.scrollView.contentInset = .zero
+        web.scrollView.scrollIndicatorInsets = .zero
         context.coordinator.applyBlocker(to: web, enabled: adBlockEnabled)
         web.load(URLRequest(url: safeURL(address)))
         onWebViewReady(web)
