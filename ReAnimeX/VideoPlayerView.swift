@@ -41,7 +41,48 @@ struct VideoPlayerView: View {
             ZStack {
                 VideoPlayerController(player: player)
                     .background(.black)
-                gestureSurface(size: geometry.size)
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 28)
+                            .onChanged { value in
+                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                                if !isSeeking {
+                                    isSeeking = true
+                                    seekPreview = CMTimeGetSeconds(player.currentTime())
+                                }
+                                let delta = Double(value.translation.width / max(geometry.size.width, 1)) * 120
+                                seekPreview = max(0, seekPreview + delta)
+                                gestureMessage = "Seek to \(timeString(seekPreview))"
+                            }
+                            .onEnded { value in
+                                if isSeeking {
+                                    let delta = Double(value.translation.width / max(geometry.size.width, 1)) * 120
+                                    let target = max(0, CMTimeGetSeconds(player.currentTime()) + delta)
+                                    player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
+                                    isSeeking = false
+                                    showMessage("Seeking")
+                                } else if abs(value.translation.height) > 35 {
+                                    let amount = Double(value.translation.height / max(geometry.size.height, 1)) * 0.8
+                                    if value.startLocation.x < geometry.size.width / 2 {
+                                        let newValue = min(1, max(0, UIScreen.main.brightness - amount))
+                                        UIScreen.main.brightness = newValue
+                                        showMessage("Brightness \(Int(newValue * 100))%")
+                                    } else {
+                                        let newValue = min(1, max(0, AVAudioSession.sharedInstance().outputVolume - Float(amount)))
+                                        VolumeView.setVolume(newValue)
+                                        showMessage("Volume \(Int(newValue * 100))%")
+                                    }
+                                }
+                            }
+                    )
+                    .simultaneousGesture(
+                        SpatialTapGesture(count: 2).onEnded { tap in
+                            seek(tap.location.x < geometry.size.width / 2 ? -gestureSeekSeconds : gestureSeekSeconds)
+                        }
+                    )
+                    .onLongPressGesture(minimumDuration: 0.45, pressing: { pressing in
+                        if pressing { player.rate = 2; gestureMessage = "2× speed" }
+                        else { player.rate = 1; gestureMessage = nil }
+                    }, perform: {})
                 if controlsVisible {
                     VStack {
                         HStack {
@@ -101,53 +142,6 @@ struct VideoPlayerView: View {
             if let timeObserver { player.removeTimeObserver(timeObserver) }
             timeObserver = nil
         }
-    }
-
-    private func gestureSurface(size: CGSize) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 28)
-                    .onChanged { value in
-                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        if !isSeeking {
-                            isSeeking = true
-                            seekPreview = CMTimeGetSeconds(player.currentTime())
-                        }
-                        let delta = Double(value.translation.width / max(size.width, 1)) * 120
-                        seekPreview = max(0, seekPreview + delta)
-                        gestureMessage = "Seek to \(timeString(seekPreview))"
-                    }
-                    .onEnded { value in
-                        if isSeeking {
-                            let delta = Double(value.translation.width / max(size.width, 1)) * 120
-                            let target = max(0, CMTimeGetSeconds(player.currentTime()) + delta)
-                            player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
-                            isSeeking = false
-                            showMessage("Seeking")
-                        } else if abs(value.translation.height) > 35 {
-                            let amount = Double(value.translation.height / max(size.height, 1)) * 0.8
-                            if value.startLocation.x < size.width / 2 {
-                                let newValue = min(1, max(0, UIScreen.main.brightness - amount))
-                                UIScreen.main.brightness = newValue
-                                showMessage("Brightness \(Int(newValue * 100))%")
-                            } else {
-                                let newValue = min(1, max(0, AVAudioSession.sharedInstance().outputVolume - Float(amount)))
-                                VolumeView.setVolume(newValue)
-                                showMessage("Volume \(Int(newValue * 100))%")
-                            }
-                        }
-                    }
-            )
-            .simultaneousGesture(
-                SpatialTapGesture(count: 2).onEnded { tap in
-                    seek(tap.location.x < size.width / 2 ? -gestureSeekSeconds : gestureSeekSeconds)
-                }
-            )
-            .onLongPressGesture(minimumDuration: 0.45, pressing: { pressing in
-                if pressing { player.rate = 2; gestureMessage = "2× speed" }
-                else { player.rate = 1; gestureMessage = nil }
-            }, perform: {})
     }
 
     private var trackMenu: some View {
