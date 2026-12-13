@@ -24,7 +24,6 @@ struct AnimeWebView: UIViewRepresentable {
         context.coordinator.applyBlocker(to: web, enabled: adBlockEnabled)
         let target = safeURL(address)
         if web.url?.host != target.host { web.load(URLRequest(url: target)) }
-        onWebViewReady(web)
     }
 
     private func safeURL(_ value: String) -> URL {
