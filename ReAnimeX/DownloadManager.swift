@@ -34,7 +34,7 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
         restoreFiles()
     }
 
-    func download(_ url: URL, title: String? = nil) {
+    func download(_ url: URL, title: String? = nil, cookies: [HTTPCookie] = [], referer: String? = nil) {
         guard url.scheme == "https" else { return }
         let name = title ?? url.deletingPathExtension().lastPathComponent
         let id = UUID()
@@ -52,7 +52,13 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
             update(id, status: "Downloading HLS")
             task.resume()
         } else {
-            let task = fileSession.downloadTask(with: url)
+            var request = URLRequest(url: url)
+            request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+            if let referer { request.setValue(referer, forHTTPHeaderField: "Referer") }
+            if !cookies.isEmpty {
+                for (key, value) in HTTPCookie.requestHeaderFields(with: cookies) { request.setValue(value, forHTTPHeaderField: key) }
+            }
+            let task = fileSession.downloadTask(with: request)
             task.taskDescription = id.uuidString
             taskIDs[task.taskIdentifier] = id
             update(id, status: "Downloading")
