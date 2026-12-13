@@ -4,12 +4,14 @@ import WebKit
 struct AnimeWebView: UIViewRepresentable {
     let address: String
     let adBlockEnabled: Bool
+    let profileID: String
     var onWebViewReady: (WKWebView) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = dataStore(for: profileID)
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: config)
@@ -21,9 +23,35 @@ struct AnimeWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {
+        if context.coordinator.profileID != profileID {
+            context.coordinator.profileID = profileID
+            let replacement = makeConfiguredWebView()
+            web.removeFromSuperview()
+            onWebViewReady(replacement)
+            return
+        }
         context.coordinator.applyBlocker(to: web, enabled: adBlockEnabled)
         let target = safeURL(address)
         if web.url?.host != target.host { web.load(URLRequest(url: target)) }
+    }
+
+    private func makeConfiguredWebView() -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = dataStore(for: profileID)
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        let web = WKWebView(frame: .zero, configuration: config)
+        web.allowsBackForwardNavigationGestures = true
+        web.load(URLRequest(url: safeURL(address)))
+        return web
+    }
+
+    private func dataStore(for id: String) -> WKWebsiteDataStore {
+        if #available(iOS 17.0, *) {
+            let uuid = UUID(uuidString: id) ?? UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+            return WKWebsiteDataStore(forIdentifier: uuid)
+        }
+        return .nonPersistent()
     }
 
     private func safeURL(_ value: String) -> URL {
@@ -34,6 +62,7 @@ struct AnimeWebView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject {
+        var profileID = "default"
         private var lastBlockerState: Bool?
         func applyBlocker(to web: WKWebView, enabled: Bool) {
             guard lastBlockerState != enabled else { return }
@@ -41,14 +70,17 @@ struct AnimeWebView: UIViewRepresentable {
             let controller = web.configuration.userContentController
             controller.removeAllContentRuleLists()
             guard enabled else { return }
-            let hosts = ["doubleclick\\.net", "googlesyndication\\.com", "googleadservices\\.com",
-                         "adservice\\.google\\.com", "popads\\.net", "popcash\\.net", "exoclick\\.com"]
+            let custom = (try? JSONDecoder().decode([String].self,
+                from: Data((UserDefaults.standard.string(forKey: "customBlockedHosts") ?? "[]").utf8))) ?? []
+            let hosts = ["doubleclick.net", "googlesyndication.com", "googleadservices.com",
+                         "adservice.google.com", "popads.net", "popcash.net", "exoclick.com"] + custom
             let rules = hosts.map { host in
-                #"{"trigger":{"url-filter":"https?://([^/]+\\.)?\#(host)/.*"},"action":{"type":"block"}}"#
+                let escaped = NSRegularExpression.escapedPattern(for: host)
+                return #"{"trigger":{"url-filter":"^https?://([^/]+\\.)?#(escaped)(/|$)"},"action":{"type":"block"}}"#
             }
             let json = "[\(rules.joined(separator: ","))]"
             WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "ReAnimeXAdBlock", encodedContentRuleList: json
+                forIdentifier: "ReAnimeXAdBlock-\(hosts.count)", encodedContentRuleList: json
             ) { [weak web] list, _ in
                 guard let list, let web else { return }
                 DispatchQueue.main.async { web.configuration.userContentController.add(list) }
