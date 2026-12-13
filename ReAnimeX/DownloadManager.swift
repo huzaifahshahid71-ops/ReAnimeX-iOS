@@ -11,7 +11,7 @@ struct DownloadItem: Identifiable {
     var isHLS: Bool
 }
 
-final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate {
+final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate, URLSessionDownloadDelegate {
     @Published private(set) var items: [DownloadItem] = []
     private var taskIDs: [Int: UUID] = [:]
 
