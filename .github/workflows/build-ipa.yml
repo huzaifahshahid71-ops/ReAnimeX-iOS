@@ -21,6 +21,11 @@ jobs:
           xcode-select -p
       - name: Install XcodeGen
         run: brew install xcodegen
+      - name: Fetch official Re:Anime logo
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 https://reanime.fi/logo-square.png \\
+            --output ReAnimeX/Assets.xcassets/AppIcon.appiconset/ReAnimeX-Logo.png
+          file ReAnimeX/Assets.xcassets/AppIcon.appiconset/ReAnimeX-Logo.png
       - name: Generate app icon
         run: swift Scripts/GenerateAppIcon.swift
       - name: Generate Xcode project
