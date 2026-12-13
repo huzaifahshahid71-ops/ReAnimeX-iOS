@@ -22,6 +22,13 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
         return AVAssetDownloadURLSession(configuration: config, assetDownloadDelegate: self, delegateQueue: .main)
     }()
 
+    private lazy var fileSession: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: "com.huzaifahshahid.reanimex.direct-downloads")
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        return URLSession(configuration: config, delegate: self, delegateQueue: .main)
+    }()
+
     override init() {
         super.init()
         restoreFiles()
@@ -45,7 +52,7 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
             update(id, status: "Downloading HLS")
             task.resume()
         } else {
-            let task = session.downloadTask(with: url)
+            let task = fileSession.downloadTask(with: url)
             task.taskDescription = id.uuidString
             taskIDs[task.taskIdentifier] = id
             update(id, status: "Downloading")

@@ -47,9 +47,9 @@ struct AnimeWebView: UIViewRepresentable {
             let controller = web.configuration.userContentController
             controller.removeAllContentRuleLists()
             guard enabled else { return }
-            let patterns = ["doubleclick\\\\.net", "googlesyndication\\\\.com", "googleadservices\\\\.com",
-                            "adservice\\\\.google\\\\.com", "popads\\\\.net", "popcash\\\\.net", "exoclick\\\\.com"]
-            let rules = patterns.map { #"{"trigger":{"url-filter":"https?://([^/]+\\\\.)?\#($0)/.*"},"action":{"type":"block"}}"# }
+            let patterns = ["doubleclick\\.net", "googlesyndication\\.com", "googleadservices\\.com",
+                            "adservice\\.google\\.com", "popads\\.net", "popcash\\.net", "exoclick\\.com"]
+            let rules = patterns.map { #"{"trigger":{"url-filter":"https?://([^/]+\\.)?\#($0)/.*"},"action":{"type":"block"}}"# }
             let json = "[\(rules.joined(separator: ","))]"
             WKContentRuleListStore.default().compileContentRuleList(
                 forIdentifier: "ReAnimeXAdBlock", encodedContentRuleList: json
