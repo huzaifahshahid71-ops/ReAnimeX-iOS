@@ -23,7 +23,7 @@ struct RootView: View {
             DownloadsView().environmentObject(downloads)
                 .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
 
-            SettingsView(siteURL: $siteURL, adBlockEnabled: $adBlockEnabled)
+            SettingsView(siteURL: $siteURL, adBlockEnabled: $adBlockEnabled, onDownloadCurrentMedia: downloadCurrentMedia)
                 .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(2)
         }
         .tint(Color(red: 0.67, green: 0.96, blue: 0.02))
@@ -62,6 +62,7 @@ struct RootView: View {
 struct SettingsView: View {
     @Binding var siteURL: String
     @Binding var adBlockEnabled: Bool
+    var onDownloadCurrentMedia: () -> Void
     @State private var draft = ""
     @State private var showSaved = false
     private let mirrors = ["https://reanime.to", "https://reanime.cz"]
@@ -82,6 +83,7 @@ struct SettingsView: View {
                         Spacer()
                         Text("iOS").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 6).background(.thinMaterial, in: Capsule())
                     }.padding(.vertical, 5).padding(.horizontal, 3).reGlass(in: RoundedRectangle(cornerRadius: 20))
+                    Button(action: onDownloadCurrentMedia) { Label("Download current episode", systemImage: "arrow.down.to.line").frame(maxWidth: .infinity).padding(.vertical, 12) }.buttonStyle(.borderedProminent).tint(Color(red: 0.67, green: 0.96, blue: 0.02)).foregroundStyle(.black)
                 }.listRowBackground(Color.clear)
 
                 Section("Site domain") {
