@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var tab = 0
     @State private var browser: WKWebView?
     @State private var playerTarget: PlayerTarget?
+    @State private var downloadError: String?
 
     var body: some View {
         TabView(selection: $tab) {
@@ -29,6 +30,7 @@ struct RootView: View {
         .tint(Color(red: 0.67, green: 0.96, blue: 0.02))
         .toolbarBackground(Color.black, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .alert("Unable to download", isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })) { Button("OK", role: .cancel) { downloadError = nil } } message: { Text(downloadError ?? "No downloadable media found.") }
         .fullScreenCover(item: $playerTarget) { target in
             NavigationStack {
                 VideoPlayerView(url: target.url, title: target.url.lastPathComponent)
@@ -41,21 +43,26 @@ struct RootView: View {
         }
     }
 
-    private func currentMedia(_ completion: @escaping (URL) -> Void) {
-        let script = "(function(){const v=document.querySelector('video');return v?.currentSrc || v?.querySelector('source')?.src || '';})()"
-        browser?.evaluateJavaScript(script) { value, _ in
-            guard let raw = value as? String, let url = URL(string: raw),
-                  url.scheme?.lowercased() == "https" else { return }
-            DispatchQueue.main.async { completion(url) }
+    private func currentMedia(_ completion: @escaping (URL, String) -> Void) {
+        guard let browser else { downloadError = "Open an episode first, then try again."; return }
+        let script = "(function(){const v=document.querySelector('video');const a=[v&&v.currentSrc,v&&v.src,...(v?Array.from(v.querySelectorAll('source')).map(x=>x.src):[]),...performance.getEntriesByType('resource').map(x=>x.name)].filter(Boolean);const u=a.find(x=>/^https?:/i.test(x)&&/\\.(m3u8|mp4|m4v|mov|webm)(?:$|[?#])/i.test(x))||a.find(x=>/^https?:/i.test(x)&&x===(v&&v.currentSrc));return {url:u||(v&&v.currentSrc)||'',title:document.title||'Episode'};})()"
+        browser.evaluateJavaScript(script) { value, error in
+            guard error == nil, let result = value as? [String: Any], let raw = result["url"] as? String, let url = URL(string: raw), ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
+                DispatchQueue.main.async { self.downloadError = "This player uses a protected or blob-based stream. A direct media URL isn't exposed, so this source needs a site-specific downloader." }
+                return
+            }
+            let title = (result["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Episode"
+            browser.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                DispatchQueue.main.async { self.downloads.download(url, title: title, cookies: cookies, referer: browser.url?.absoluteString) }
+            }
         }
     }
-
     private func openCurrentMediaInPlayer() {
-        currentMedia { playerTarget = PlayerTarget(url: $0) }
+        currentMedia { url, _ in playerTarget = PlayerTarget(url: url) }
     }
 
     private func downloadCurrentMedia() {
-        currentMedia { downloads.download($0) }
+        currentMedia { url, title in downloads.download(url, title: title) }
     }
 }
 
