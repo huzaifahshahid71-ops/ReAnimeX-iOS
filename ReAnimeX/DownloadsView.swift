@@ -3,6 +3,26 @@ import SwiftUI
 struct DownloadsView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @State private var selected: DownloadItem?
+    @State private var searchText = ""
+
+    private var filteredItems: [DownloadItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matching = downloads.items.filter {
+            query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)
+                || $0.animeTitle.localizedCaseInsensitiveContains(query)
+                || $0.episodeLabel.localizedCaseInsensitiveContains(query)
+        }
+        return matching.sorted {
+            if $0.animeTitle.localizedCaseInsensitiveCompare($1.animeTitle) != .orderedSame {
+                return $0.animeTitle.localizedCaseInsensitiveCompare($1.animeTitle) == .orderedAscending
+            }
+            return $0.episodeNumber < $1.episodeNumber
+        }
+    }
+
+    private var animeGroups: [String] {
+        Array(Set(filteredItems.map(\\.animeTitle))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
 
     var body: some View {
         NavigationStack {
@@ -11,40 +31,47 @@ struct DownloadsView: View {
                     VStack(spacing: 12) {
                         Image(systemName: "arrow.down.circle").font(.system(size: 46)).foregroundStyle(.secondary)
                         Text("No downloads yet").font(.headline)
-                        Text("HLS packages and direct media downloads will appear here.")
+                        Text("Downloaded episodes will be grouped by anime and episode here.")
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if filteredItems.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 } else {
                     List {
-                        ForEach(downloads.items) { item in
-                            HStack(spacing: 12) {
-                                Image(systemName: item.isHLS ? "film.stack" : "video")
-                                    .font(.title2).foregroundStyle(.purple).frame(width: 40, height: 40)
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                                    if item.fileURL == nil {
-                                        ProgressView(value: item.progress)
-                                        Text(item.status).font(.caption).foregroundStyle(.secondary)
-                                    } else {
-                                        Text(item.isHLS ? "Offline HLS package" : "Downloaded file")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
+                        ForEach(animeGroups, id: \\.self) { anime in
+                            Section(anime) {
+                                ForEach(filteredItems.filter { $0.animeTitle == anime }) { item in
+                                    HStack(spacing: 12) {
+                                        Image(systemName: item.isHLS ? "film.stack" : "video")
+                                            .font(.title2).foregroundStyle(.tint).frame(width: 40, height: 40)
+                                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(item.episodeLabel).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                            if item.fileURL == nil {
+                                                ProgressView(value: item.progress)
+                                                Text(item.status).font(.caption).foregroundStyle(.secondary)
+                                            } else {
+                                                Text(item.isHLS ? "Offline HLS package" : "Downloaded file")
+                                                    .font(.caption).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                        Spacer()
+                                        if let url = item.fileURL {
+                                            Menu {
+                                                Button { selected = item } label: { Label("Play", systemImage: "play.fill") }
+                                                ShareLink(item: url) { Label("Export", systemImage: "square.and.arrow.up") }
+                                                Button(role: .destructive) { downloads.remove(item) } label: { Label("Delete", systemImage: "trash") }
+                                            } label: { Image(systemName: "ellipsis.circle").font(.title3) }
+                                        }
+                                    }.padding(.vertical, 4)
                                 }
-                                Spacer()
-                                if let url = item.fileURL {
-                                    Menu {
-                                        Button { selected = item } label: { Label("Play", systemImage: "play.fill") }
-                                        ShareLink(item: url) { Label("Export", systemImage: "square.and.arrow.up") }
-                                        Button(role: .destructive) { downloads.remove(item) } label: { Label("Delete", systemImage: "trash") }
-                                    } label: { Image(systemName: "ellipsis.circle").font(.title3) }
-                                }
-                            }.padding(.vertical, 4)
+                            }
                         }
                     }.listStyle(.insetGrouped)
                 }
             }
             .navigationTitle("Downloads")
+            .searchable(text: $searchText, prompt: "Search anime or episode")
             .fullScreenCover(item: $selected) { item in
                 if let url = item.fileURL {
                     NavigationStack {

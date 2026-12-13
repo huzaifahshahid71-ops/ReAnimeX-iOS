@@ -9,6 +9,7 @@ private struct PlayerTarget: Identifiable {
 struct RootView: View {
     @AppStorage("siteURL") private var siteURL = "https://reanime.to"
     @AppStorage("adBlockEnabled") private var adBlockEnabled = true
+    @AppStorage("accentHex") private var accentHex = "#ABF505"
     @EnvironmentObject private var downloads: DownloadManager
     @State private var tab = 0
     @State private var browser: WKWebView?
@@ -24,10 +25,10 @@ struct RootView: View {
             DownloadsView().environmentObject(downloads)
                 .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
 
-            SettingsView(siteURL: $siteURL, adBlockEnabled: $adBlockEnabled, onDownloadCurrentMedia: downloadCurrentMedia)
+            SettingsView(siteURL: $siteURL, adBlockEnabled: $adBlockEnabled, accentHex: $accentHex, onDownloadCurrentMedia: downloadCurrentMedia)
                 .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(2)
         }
-        .tint(Color(red: 0.67, green: 0.96, blue: 0.02))
+        .tint(Color(hex: accentHex))
         .toolbarBackground(Color.black, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .alert("Unable to download", isPresented: Binding(get: { downloadError != nil }, set: { if !$0 { downloadError = nil } })) { Button("OK", role: .cancel) { downloadError = nil } } message: { Text(downloadError ?? "No downloadable media found.") }
@@ -69,7 +70,9 @@ struct RootView: View {
 struct SettingsView: View {
     @Binding var siteURL: String
     @Binding var adBlockEnabled: Bool
+    @Binding var accentHex: String
     var onDownloadCurrentMedia: () -> Void
+    @State private var pickedAccent = Color(red: 0.67, green: 0.96, blue: 0.02)
     @State private var draft = ""
     @State private var showSaved = false
     private let mirrors = ["https://reanime.to", "https://reanime.cz"]
@@ -113,6 +116,12 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("Appearance") {
+                    ColorPicker("Liquid Glass accent", selection: $pickedAccent, supportsOpacity: false)
+                    Text("Re:Anime lime is the default. Choose any accent color for selected tabs, controls and glass highlights.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
                 Section("Privacy") {
                     Toggle(isOn: $adBlockEnabled) {
                         Label("Block common ad hosts", systemImage: "shield.lefthalf.filled")
@@ -137,7 +146,8 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .onAppear { draft = siteURL }
+            .onAppear { draft = siteURL; pickedAccent = Color(hex: accentHex) }
+            .onChange(of: pickedAccent) { _, newValue in accentHex = newValue.hexString }
             .alert("Domain updated", isPresented: $showSaved) { Button("OK", role: .cancel) {} }
         }
     }
@@ -159,5 +169,23 @@ private extension View {
             self.background(.ultraThinMaterial, in: shape)
                 .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 1))
         }
+    }
+}
+
+private extension Color {
+    init(hex: String) {
+        let value = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let number = UInt64(value, radix: 16) ?? 0xABF505
+        self.init(.sRGB, red: Double((number >> 16) & 0xFF) / 255, green: Double((number >> 8) & 0xFF) / 255, blue: Double(number & 0xFF) / 255, opacity: 1)
+    }
+    var hexString: String {
+        #if canImport(UIKit)
+        let ui = UIColor(self)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X", Int(r * 255), Int(g * 255), Int(b * 255))
+        #else
+        return "#ABF505"
+        #endif
     }
 }

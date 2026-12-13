@@ -5,6 +5,9 @@ import SwiftUI
 struct DownloadItem: Identifiable {
     let id: UUID
     var title: String
+    var animeTitle: String
+    var episodeLabel: String
+    var episodeNumber: Double
     var fileURL: URL?
     var progress: Double
     var status: String
@@ -35,15 +38,17 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
     }
 
     func download(_ url: URL, title: String? = nil, cookies: [HTTPCookie] = [], referer: String? = nil) {
-        guard url.scheme == "https" else { return }
-        let name = title ?? url.deletingPathExtension().lastPathComponent
+        guard url.scheme?.lowercased() == "https" else { return }
+        let sourceTitle = (title ?? url.deletingPathExtension().lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = Self.parseEpisode(sourceTitle.isEmpty ? "Episode" : sourceTitle)
         let id = UUID()
         let hls = url.pathExtension.lowercased() == "m3u8"
-        items.insert(DownloadItem(id: id, title: name.isEmpty ? "Episode" : name,
+        items.insert(DownloadItem(id: id, title: parsed.displayTitle, animeTitle: parsed.anime,
+                                  episodeLabel: parsed.episode, episodeNumber: parsed.number,
                                   fileURL: nil, progress: 0, status: "Preparing", isHLS: hls), at: 0)
         if hls {
             guard let task = session.makeAssetDownloadTask(asset: AVURLAsset(url: url),
-                    assetTitle: name, assetArtworkData: nil, options: nil) else {
+                    assetTitle: parsed.displayTitle, assetArtworkData: nil, options: nil) else {
                 update(id, status: "Could not create HLS task")
                 return
             }
@@ -82,34 +87,77 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
         if let fileURL { items[index].fileURL = fileURL }
     }
 
-    private func destination(_ name: String, ext: String) -> URL {
-        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("\(safe)-\(UUID().uuidString.prefix(6))").appendingPathExtension(ext)
+    private func safeName(_ value: String) -> String {
+        let cleaned = value.replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? "Anime" : String(cleaned.prefix(100))
+    }
+
+    private func destination(anime: String, episode: String, ext: String) -> URL {
+        let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let folder = root.appendingPathComponent(safeName(anime), isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder.appendingPathComponent(safeName(episode)).appendingPathExtension(ext)
+    }
+
+    private static func parseEpisode(_ raw: String) -> (anime: String, episode: String, number: Double, displayTitle: String) {
+        let text = raw.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns = ["(?i)\\bS(\\d{1,2})\\s*E(\\d{1,3}(?:\\.\\d+)?)\\b", "(?i)\\b(?:episode|ep|e)\\s*#?\\s*(\\d{1,3}(?:\\.\\d+)?)\\b"]
+        for pattern in patterns {
+            if let regex = try? NSRegularExpression(pattern: pattern),
+               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+               let full = Range(match.range, in: text) {
+                let token = String(text[full])
+                let anime = String(text[..<full.lowerBound]).trimmingCharacters(in: .whitespacesAndCharacters.union(CharacterSet(charactersIn: "·|:[]()")))
+                let numberString = (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: text).map { String(text[$0]) } }.last ?? "0"
+                let number = Double(numberString) ?? 0
+                let episode = token.uppercased().replacingOccurrences(of: "EPISODE", with: "Episode").replacingOccurrences(of: "EP", with: "Episode")
+                let series = anime.isEmpty ? "Anime" : anime
+                return (series, episode, number, "\(series) — \(episode)")
+            }
+        }
+        return (text.isEmpty ? "Anime" : text, "Episode", 0, text.isEmpty ? "Episode" : text)
     }
 
     private func restoreFiles() {
         let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        guard let files = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
-        items = files.map { url in
-            DownloadItem(id: UUID(), title: url.deletingPathExtension().lastPathComponent, fileURL: url,
-                         progress: 1, status: "Downloaded", isHLS: url.pathExtension == "movpkg")
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
+        var restored: [DownloadItem] = []
+        for folder in folders {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+            for file in files {
+                let episode = file.deletingPathExtension().lastPathComponent
+                restored.append(DownloadItem(id: UUID(), title: "\(folder.lastPathComponent) — \(episode)",
+                    animeTitle: folder.lastPathComponent, episodeLabel: episode,
+                    episodeNumber: Self.extractNumber(episode), fileURL: file, progress: 1,
+                    status: "Downloaded", isHLS: file.pathExtension == "movpkg"))
+            }
         }
+        items = restored.sorted { $0.animeTitle.localizedCaseInsensitiveCompare($1.animeTitle) == .orderedAscending }
+    }
+
+    private static func extractNumber(_ text: String) -> Double {
+        let pattern = "\\d+(?:\\.\\d+)?"
+        guard let range = text.range(of: pattern, options: .regularExpression) else { return .greatestFiniteMagnitude }
+        return Double(text[range]) ?? .greatestFiniteMagnitude
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let id = id(for: downloadTask) else { return }
+        guard let id = id(for: downloadTask), let item = items.first(where: { $0.id == id }) else { return }
         let source = downloadTask.originalRequest?.url
-        let target = destination(source?.deletingPathExtension().lastPathComponent ?? "Download",
-                                 ext: source?.pathExtension.isEmpty == false ? source!.pathExtension : "mp4")
+        let ext = source?.pathExtension.isEmpty == false ? source!.pathExtension : "mp4"
+        let target = destination(anime: item.animeTitle, episode: item.episodeLabel, ext: ext)
         do { try FileManager.default.moveItem(at: location, to: target); update(id, progress: 1, status: "Downloaded", fileURL: target) }
         catch { update(id, status: "Save failed: \(error.localizedDescription)") }
     }
 
     func urlSession(_ session: URLSession, assetDownloadTask: AVAssetDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let id = id(for: assetDownloadTask) else { return }
-        let name = items.first(where: { $0.id == id })?.title ?? "Episode"
-        let target = destination(name, ext: "movpkg")
+        guard let id = id(for: assetDownloadTask), let item = items.first(where: { $0.id == id }) else { return }
+        let target = destination(anime: item.animeTitle, episode: item.episodeLabel, ext: "movpkg")
         do { try FileManager.default.moveItem(at: location, to: target); update(id, progress: 1, status: "Downloaded", fileURL: target) }
         catch { update(id, status: "Save failed: \(error.localizedDescription)") }
     }
