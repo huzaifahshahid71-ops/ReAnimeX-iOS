@@ -1,22 +1,36 @@
 import SwiftUI
+import WebKit
+
+private struct PlayerTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+}
 
 struct RootView: View {
     @AppStorage("siteURL") private var siteURL = "https://reanime.to"
     @AppStorage("adBlockEnabled") private var adBlockEnabled = true
+    @EnvironmentObject private var downloads: DownloadManager
     @State private var tab = 0
-    @StateObject private var downloads = DownloadManager()
+    @State private var browser: WKWebView?
+    @State private var playerTarget: PlayerTarget?
 
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack {
-                AnimeWebView(address: siteURL, adBlockEnabled: adBlockEnabled) { url in downloads.download(url) }
+                AnimeWebView(address: siteURL, adBlockEnabled: adBlockEnabled, onWebViewReady: { browser = $0 })
                     .navigationTitle("Watch").navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .principal) {
                             Label("Re:anime X", systemImage: "play.rectangle.fill").font(.headline)
                         }
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            Button { tab = 1 } label: { Image(systemName: "arrow.down.circle").padding(7).reGlass(in: Circle()) }
+                            Menu {
+                                Button { openCurrentMediaInPlayer() } label: { Label("Play in native player", systemImage: "play.rectangle") }
+                                Button { downloadCurrentMedia() } label: { Label("Download current video", systemImage: "arrow.down.to.line") }
+                                Button { tab = 1 } label: { Label("Downloads", systemImage: "folder") }
+                            } label: {
+                                Image(systemName: "ellipsis.circle").font(.title3).padding(6).reGlass(in: Circle())
+                            }
                         }
                     }
             }.tabItem { Label("Watch", systemImage: "play.rectangle") }.tag(0)
@@ -28,7 +42,33 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(2)
         }
         .tint(.purple)
-        .environmentObject(downloads)
+        .fullScreenCover(item: $playerTarget) { target in
+            NavigationStack {
+                VideoPlayerView(url: target.url, title: target.url.lastPathComponent)
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { playerTarget = nil }
+                        }
+                    }
+            }.preferredColorScheme(.dark)
+        }
+    }
+
+    private func currentMedia(_ completion: @escaping (URL) -> Void) {
+        let script = "(function(){const v=document.querySelector('video');return v?.currentSrc || v?.querySelector('source')?.src || '';})()"
+        browser?.evaluateJavaScript(script) { value, _ in
+            guard let raw = value as? String, let url = URL(string: raw),
+                  url.scheme?.lowercased() == "https" else { return }
+            DispatchQueue.main.async { completion(url) }
+        }
+    }
+
+    private func openCurrentMediaInPlayer() {
+        currentMedia { playerTarget = PlayerTarget(url: $0) }
+    }
+
+    private func downloadCurrentMedia() {
+        currentMedia { downloads.download($0) }
     }
 }
 
@@ -45,8 +85,7 @@ struct SettingsView: View {
                 Section {
                     HStack(spacing: 14) {
                         Image(systemName: "play.rectangle.fill")
-                            .font(.system(size: 27, weight: .bold))
-                            .foregroundStyle(.white)
+                            .font(.system(size: 27, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 58, height: 58)
                             .background(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
                         VStack(alignment: .leading, spacing: 4) {
@@ -55,10 +94,7 @@ struct SettingsView: View {
                         }
                         Spacer()
                         Text("iOS").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 6).background(.thinMaterial, in: Capsule())
-                    }
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 3)
-                    .reGlass(in: RoundedRectangle(cornerRadius: 20))
+                    }.padding(.vertical, 5).padding(.horizontal, 3).reGlass(in: RoundedRectangle(cornerRadius: 20))
                 }.listRowBackground(Color.clear)
 
                 Section("Site domain") {
