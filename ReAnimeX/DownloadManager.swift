@@ -110,7 +110,7 @@ final class DownloadManager: NSObject, ObservableObject, AVAssetDownloadDelegate
                let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
                let full = Range(match.range, in: text) {
                 let token = String(text[full])
-                let anime = String(text[..<full.lowerBound]).trimmingCharacters(in: .whitespacesAndCharacters.union(CharacterSet(charactersIn: "·|:[]()")))
+                let anime = String(text[..<full.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "·|:[]()")))
                 let numberString = (1..<match.numberOfRanges).compactMap { Range(match.range(at: $0), in: text).map { String(text[$0]) } }.last ?? "0"
                 let number = Double(numberString) ?? 0
                 let episode = token.uppercased().replacingOccurrences(of: "EPISODE", with: "Episode").replacingOccurrences(of: "EP", with: "Episode")

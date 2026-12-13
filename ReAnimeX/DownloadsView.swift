@@ -35,7 +35,12 @@ struct DownloadsView: View {
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if filteredItems.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
+                    VStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 36)).foregroundStyle(.secondary)
+                        Text("No matching downloads").font(.headline)
+                        Text("Try another anime or episode title.").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List {
                         ForEach(animeGroups, id: \.self) { anime in

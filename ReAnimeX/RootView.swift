@@ -161,7 +161,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .onAppear { draft = siteURL; pickedAccent = Color(hex: accentHex) }
-            .onChange(of: pickedAccent) { _, newValue in accentHex = newValue.hexString }
+            .onChange(of: pickedAccent) { newValue in accentHex = newValue.hexString }
             .alert("Domain updated", isPresented: $showSaved) { Button("OK", role: .cancel) {} }
         }
     }
