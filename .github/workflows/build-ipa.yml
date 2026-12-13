@@ -25,8 +25,8 @@ jobs:
         run: |
           curl --fail --location --retry 3 --retry-delay 2 https://reanime.fi/logo-square.png --output ReAnimeX/Assets.xcassets/AppIcon.appiconset/ReAnimeX-Logo.png
           file ReAnimeX/Assets.xcassets/AppIcon.appiconset/ReAnimeX-Logo.png
-      - name: Generate app icon
-        run: swift Scripts/GenerateAppIcon.swift
+      - name: Generate 1024px app icon
+        run: sips -z 1024 1024 ReAnimeX/Assets.xcassets/AppIcon.appiconset/ReAnimeX-Logo.png --out ReAnimeX/Assets.xcassets/AppIcon.appiconset/AppIcon.png
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Build unsigned app
