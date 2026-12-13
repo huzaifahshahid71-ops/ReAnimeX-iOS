@@ -54,7 +54,13 @@ struct DownloadsView: View {
                                             Text(item.episodeLabel).font(.subheadline.weight(.semibold)).lineLimit(1)
                                             if item.fileURL == nil {
                                                 ProgressView(value: item.progress)
-                                                Text(item.status).font(.caption).foregroundStyle(.secondary)
+                                                HStack {
+                                                    Text(item.status).font(.caption).foregroundStyle(.secondary)
+                                                    Spacer()
+                                                    if item.status == "Downloading" || item.status == "Downloading HLS" {
+                                                        Text("\(Int(item.progress * 100))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                                    }
+                                                }
                                             } else {
                                                 Text(item.isHLS ? "Offline HLS package" : "Downloaded file")
                                                     .font(.caption).foregroundStyle(.secondary)
