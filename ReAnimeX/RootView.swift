@@ -44,7 +44,7 @@ struct RootView: View {
         }
     }
 
-    private func currentMedia(_ completion: @escaping (URL, String) -> Void) {
+    private func currentMedia(_ completion: @escaping (URL, String, [HTTPCookie], String?) -> Void) {
         guard let browser else { downloadError = "Open an episode first, then try again."; return }
         let script = "(function(){const v=document.querySelector('video');const a=[v&&v.currentSrc,v&&v.src,...(v?Array.from(v.querySelectorAll('source')).map(x=>x.src):[]),...performance.getEntriesByType('resource').map(x=>x.name)].filter(Boolean);const u=a.find(x=>/^https?:/i.test(x)&&/\\.(m3u8|mp4|m4v|mov|webm)(?:$|[?#])/i.test(x))||a.find(x=>/^https?:/i.test(x)&&x===(v&&v.currentSrc));const title=document.querySelector('[class*=episode-title],.episode-title,[class*=watch-title],h1')?.textContent?.trim()||document.querySelector('meta[property="og:title"]')?.content||document.title||location.pathname.split('/').filter(Boolean).pop()||'Episode';return {url:u||(v&&v.currentSrc)||'',title:title};})()"
         browser.evaluateJavaScript(script) { value, error in
@@ -54,16 +54,16 @@ struct RootView: View {
             }
             let title = (result["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Episode"
             browser.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                DispatchQueue.main.async { self.downloads.download(url, title: title, cookies: cookies, referer: browser.url?.absoluteString) }
+                DispatchQueue.main.async { completion(url, title, cookies, browser.url?.absoluteString) }
             }
         }
     }
     private func openCurrentMediaInPlayer() {
-        currentMedia { url, _ in playerTarget = PlayerTarget(url: url) }
+        currentMedia { url, _, _, _ in playerTarget = PlayerTarget(url: url) }
     }
 
     private func downloadCurrentMedia() {
-        currentMedia { url, title in downloads.download(url, title: title) }
+        currentMedia { url, title, cookies, referer in downloads.download(url, title: title, cookies: cookies, referer: referer) }
     }
 }
 
