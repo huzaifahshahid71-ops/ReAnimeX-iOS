@@ -14,7 +14,7 @@ struct AnimeWebView: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = []
         let web = WKWebView(frame: .zero, configuration: config)
         web.allowsBackForwardNavigationGestures = true
-        context.coordinator.applyBlocker(to: web, enabled: adBlockEnabled, customBlockedHostsRaw: customBlockedHostsRaw)
+        context.coordinator.applyBlocker(to: web, enabled: adBlockEnabled)
         web.load(URLRequest(url: safeURL(address)))
         onWebViewReady(web)
         return web
@@ -35,8 +35,8 @@ struct AnimeWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         private var lastBlockerFingerprint: String?
-        func applyBlocker(to web: WKWebView, enabled: Bool, customBlockedHostsRaw: String) {
-            let fingerprint = "\(enabled)|\(customBlockedHostsRaw)"
+        func applyBlocker(to web: WKWebView, enabled: Bool) {
+            let fingerprint = "\(enabled)"
             guard lastBlockerFingerprint != fingerprint else { return }
             lastBlockerFingerprint = fingerprint
             let controller = web.configuration.userContentController

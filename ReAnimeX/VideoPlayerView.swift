@@ -228,13 +228,13 @@ struct VideoPlayerView: View {
         audioOptions = audio?.options ?? []
         subtitleOptions = subtitles?.options ?? []
         if let groups = try? await asset.loadChapterMetadataGroups(
-            withTitleLocale: [Locale.current],
+            withTitleLocale: Locale.current,
             containingItemsWithCommonKeys: [.commonKeyTitle]
         ) {
             var found: [MediaChapter] = []
             for group in groups {
                 guard let item = group.items.first,
-                      let name = try? await item.load(.stringValue),
+                      let name = item.stringValue,
                       !name.isEmpty else { continue }
                 found.append(MediaChapter(title: name, time: group.timeRange.start))
             }
