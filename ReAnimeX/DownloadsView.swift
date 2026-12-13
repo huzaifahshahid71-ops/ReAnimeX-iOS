@@ -21,7 +21,7 @@ struct DownloadsView: View {
     }
 
     private var animeGroups: [String] {
-        Array(Set(filteredItems.map(\\.animeTitle))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        Array(Set(filteredItems.map(\.animeTitle))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
     var body: some View {
@@ -38,7 +38,7 @@ struct DownloadsView: View {
                     ContentUnavailableView.search(text: searchText)
                 } else {
                     List {
-                        ForEach(animeGroups, id: \\.self) { anime in
+                        ForEach(animeGroups, id: \.self) { anime in
                             Section(anime) {
                                 ForEach(filteredItems.filter { $0.animeTitle == anime }) { item in
                                     HStack(spacing: 12) {

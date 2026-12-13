@@ -47,7 +47,20 @@ struct RootView: View {
 
     private func currentMedia(_ completion: @escaping (URL, String, [HTTPCookie], String?) -> Void) {
         guard let browser else { downloadError = "Open an episode first, then try again."; return }
-        let script = "(function(){const v=document.querySelector('video');const a=[v&&v.currentSrc,v&&v.src,...(v?Array.from(v.querySelectorAll('source')).map(x=>x.src):[]),...performance.getEntriesByType('resource').map(x=>x.name)].filter(Boolean);const u=a.find(x=>/^https?:/i.test(x)&&/\\.(m3u8|mp4|m4v|mov|webm)(?:$|[?#])/i.test(x))||a.find(x=>/^https?:/i.test(x)&&x===(v&&v.currentSrc));const title=document.querySelector('[class*=episode-title],.episode-title,[class*=watch-title],h1')?.textContent?.trim()||document.querySelector('meta[property="og:title"]')?.content||document.title||location.pathname.split('/').filter(Boolean).pop()||'Episode';return {url:u||(v&&v.currentSrc)||'',title:title};})()"
+        let script = """
+        (() => {
+          const v = document.querySelector('video');
+          const candidates = [v && v.currentSrc, v && v.src,
+            ...(v ? Array.from(v.querySelectorAll('source')).map(x => x.src) : []),
+            ...performance.getEntriesByType('resource').map(x => x.name)].filter(Boolean);
+          const url = candidates.find(x => /^https?:/i.test(x) && /\\.(m3u8|mp4|m4v|mov|webm)(?:$|[?#])/i.test(x))
+            || (v && v.currentSrc) || '';
+          const title = document.querySelector('[class*=episode-title],.episode-title,[class*=watch-title],h1')?.textContent?.trim()
+            || document.querySelector('meta[property="og:title"]')?.content || document.title
+            || location.pathname.split('/').filter(Boolean).pop() || 'Episode';
+          return { url, title };
+        })()
+        """
         browser.evaluateJavaScript(script) { value, error in
             guard error == nil, let result = value as? [String: Any], let raw = result["url"] as? String, let url = URL(string: raw), ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
                 DispatchQueue.main.async { self.downloadError = "This player uses a protected or blob-based stream. A direct media URL isn't exposed, so this source needs a site-specific downloader." }
