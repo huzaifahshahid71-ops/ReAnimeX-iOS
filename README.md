@@ -3,7 +3,7 @@
 An independent native iOS companion client inspired by [Re:anime X for Android](https://github.com/ObitoAbyss/Re-Anime-X). It is not an official Re:ANIME application.
 
 ## Implemented
-- SwiftUI navigation and settings, with Liquid Glass styling planned for supported iOS 26+ builds.
+- SwiftUI navigation with native Liquid Glass effects on iOS 26+ and a material fallback on earlier supported releases.
 - Configurable HTTPS site domains and an on-device WebKit content blocker for common ad hosts.
 - Native AVPlayer playback, system playback controls, double-tap seeking and native Picture in Picture.
 - Background direct-file downloads and HLS offline packages via AVAssetDownloadURLSession.

@@ -15,8 +15,8 @@ struct RootView: View {
                         ToolbarItem(placement: .principal) {
                             Label("Re:anime X", systemImage: "play.rectangle.fill").font(.headline)
                         }
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { tab = 1 } label: { Image(systemName: "arrow.down.circle") }
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button { tab = 1 } label: { Image(systemName: "arrow.down.circle").padding(7).reGlass(in: Circle()) }
                         }
                     }
             }.tabItem { Label("Watch", systemImage: "play.rectangle") }.tag(0)
@@ -55,7 +55,10 @@ struct SettingsView: View {
                         }
                         Spacer()
                         Text("iOS").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 6).background(.thinMaterial, in: Capsule())
-                    }.padding(.vertical, 5)
+                    }
+                    .padding(.vertical, 5)
+                    .padding(.horizontal, 3)
+                    .reGlass(in: RoundedRectangle(cornerRadius: 20))
                 }.listRowBackground(Color.clear)
 
                 Section("Site domain") {
@@ -79,7 +82,9 @@ struct SettingsView: View {
                 }
 
                 Section("Privacy") {
-                    Toggle("Block common ad hosts", systemImage: "shield.lefthalf.filled", isOn: $adBlockEnabled)
+                    Toggle(isOn: $adBlockEnabled) {
+                        Label("Block common ad hosts", systemImage: "shield.lefthalf.filled")
+                    }
                     Text("Uses an on-device WebKit content rule list for common advertising and pop-up hosts.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -110,5 +115,17 @@ struct SettingsView: View {
         guard let url = URL(string: value), url.scheme == "https", url.host != nil else { return }
         siteURL = url.absoluteString
         showSaved = true
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func reGlass<S: Shape>(in shape: S) -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self.background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(.white.opacity(0.12), lineWidth: 1))
+        }
     }
 }
