@@ -20,6 +20,7 @@ struct RootView: View {
             NavigationStack {
                 AnimeWebView(address: siteURL, adBlockEnabled: adBlockEnabled, profileID: selectedProfileID,
                              onWebViewReady: { browser = $0 })
+                    .id(selectedProfileID)
                     .navigationTitle("Watch").navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .principal) {
@@ -88,8 +89,9 @@ struct SettingsView: View {
             List {
                 Section {
                     HStack(spacing: 14) {
-                        Image("AppIconPreview").resizable().scaledToFit().frame(width: 58, height: 58)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                        Image(systemName: "play.rectangle.fill").font(.system(size: 27, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 58, height: 58)
+                            .background(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Re:anime X").font(.headline)
                             Text("Unofficial iOS companion").font(.caption).foregroundStyle(.secondary)

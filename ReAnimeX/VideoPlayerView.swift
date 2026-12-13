@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import MediaPlayer
+import AVFAudio
 
 private struct MediaChapter: Identifiable {
     let id = UUID()
@@ -22,6 +23,8 @@ struct VideoPlayerView: View {
     @State private var isSeeking = false
     @State private var seekPreview: Double = 0
     @State private var playbackRate: Float = 1
+    @State private var timeObserver: Any?
+    @State private var didSkipOutro = false
     @AppStorage("streamBufferSeconds") private var bufferSeconds = 30.0
     @AppStorage("skipIntroSeconds") private var skipIntroSeconds = 0.0
     @AppStorage("skipOutroSeconds") private var skipOutroSeconds = 0.0
@@ -93,7 +96,11 @@ struct VideoPlayerView: View {
             player.currentItem?.preferredForwardBufferDuration = bufferSeconds
             player.play()
         }
-        .onDisappear { player.pause(); player.rate = 1 }
+        .onDisappear {
+            player.pause(); player.rate = 1
+            if let timeObserver { player.removeTimeObserver(timeObserver) }
+            timeObserver = nil
+        }
     }
 
     private func gestureSurface(size: CGSize) -> some View {
@@ -259,12 +266,17 @@ private struct VideoPlayerController: UIViewControllerRepresentable {
 }
 
 private struct VolumeView: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView { MPVolumeView(frame: .zero) }
+    private static weak var volumeSlider: UISlider?
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        DispatchQueue.main.async { Self.volumeSlider = view.subviews.compactMap { $0 as? UISlider }.first }
+        return view
+    }
     func updateUIView(_ view: MPVolumeView, context: Context) {}
     static func setVolume(_ value: Float) {
-        let view = MPVolumeView(frame: .zero)
-        if let slider = view.subviews.compactMap({ $0 as? UISlider }).first {
-            DispatchQueue.main.async { slider.value = value }
+        DispatchQueue.main.async {
+            volumeSlider?.setValue(value, animated: false)
+            volumeSlider?.sendActions(for: .valueChanged)
         }
     }
 }

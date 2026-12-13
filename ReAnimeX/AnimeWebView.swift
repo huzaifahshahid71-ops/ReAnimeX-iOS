@@ -10,6 +10,7 @@ struct AnimeWebView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> WKWebView {
+        context.coordinator.profileID = profileID
         let config = WKWebViewConfiguration()
         config.websiteDataStore = dataStore(for: profileID)
         config.allowsInlineMediaPlayback = true
@@ -23,13 +24,6 @@ struct AnimeWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {
-        if context.coordinator.profileID != profileID {
-            context.coordinator.profileID = profileID
-            let replacement = makeConfiguredWebView()
-            web.removeFromSuperview()
-            onWebViewReady(replacement)
-            return
-        }
         context.coordinator.applyBlocker(to: web, enabled: adBlockEnabled)
         let target = safeURL(address)
         if web.url?.host != target.host { web.load(URLRequest(url: target)) }
