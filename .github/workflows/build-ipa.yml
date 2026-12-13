@@ -1,29 +1,28 @@
 name: Build unsigned iOS IPA
-
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: ios-build-${{ github.ref }}
+  group: ios-build-\${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-        name: Checkout
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+      - name: Verify Xcode
+        run: |
+          xcodebuild -version
+          xcode-select -p
       - name: Install XcodeGen
         run: brew install xcodegen
+      - name: Generate app icon
+        run: swift Scripts/GenerateAppIcon.swift
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Build unsigned app
@@ -37,8 +36,7 @@ jobs:
           mkdir -p build/Payload
           cp -R "$APP_PATH" build/Payload/
           (cd build && /usr/bin/zip -qry ReAnimeX-unsigned.ipa Payload)
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: ReAnimeX-unsigned-IPA
           path: build/ReAnimeX-unsigned.ipa

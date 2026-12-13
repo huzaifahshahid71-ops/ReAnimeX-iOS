@@ -2,40 +2,113 @@ import SwiftUI
 
 struct RootView: View {
     @AppStorage("siteURL") private var siteURL = "https://reanime.to"
+    @AppStorage("adBlockEnabled") private var adBlockEnabled = true
+    @State private var tab = 0
+    @StateObject private var downloads = DownloadManager()
+
     var body: some View {
-        TabView {
-            AnimeWebView(address: siteURL)
-                .tabItem { Label("Browse", systemImage: "play.rectangle") }
-            DownloadsView()
-                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
-            SettingsView(siteURL: $siteURL)
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-        }.tint(.green)
+        TabView(selection: $tab) {
+            NavigationStack {
+                AnimeWebView(address: siteURL, adBlockEnabled: adBlockEnabled) { url in downloads.download(url) }
+                    .navigationTitle("Watch").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            Label("Re:anime X", systemImage: "play.rectangle.fill").font(.headline)
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button { tab = 1 } label: { Image(systemName: "arrow.down.circle") }
+                        }
+                    }
+            }.tabItem { Label("Watch", systemImage: "play.rectangle") }.tag(0)
+
+            DownloadsView().environmentObject(downloads)
+                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }.tag(1)
+
+            SettingsView(siteURL: $siteURL, adBlockEnabled: $adBlockEnabled)
+                .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(2)
+        }
+        .tint(.purple)
+        .environmentObject(downloads)
     }
 }
 
 struct SettingsView: View {
     @Binding var siteURL: String
+    @Binding var adBlockEnabled: Bool
     @State private var draft = ""
+    @State private var showSaved = false
+    private let mirrors = ["https://reanime.to", "https://reanime.cz"]
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Website") {
-                    TextField("https://reanime.to", text: $draft)
-                        .textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
-                    Button("Save website") {
-                        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard let url = URL(string: value), url.scheme == "https", url.host != nil else { return }
-                        siteURL = url.absoluteString
-                    }.disabled(draft.isEmpty)
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: "play.rectangle.fill")
+                            .font(.system(size: 27, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 58, height: 58)
+                            .background(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 17))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Re:anime X").font(.headline)
+                            Text("Unofficial iOS companion").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("iOS").font(.caption.bold()).padding(.horizontal, 10).padding(.vertical, 6).background(.thinMaterial, in: Capsule())
+                    }.padding(.vertical, 5)
+                }.listRowBackground(Color.clear)
+
+                Section("Site domain") {
+                    ForEach(mirrors, id: \.self) { domain in
+                        Button {
+                            siteURL = domain
+                            draft = domain
+                        } label: {
+                            HStack {
+                                Text(URL(string: domain)?.host ?? domain).foregroundStyle(.primary)
+                                Spacer()
+                                if siteURL == domain { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
+                        }
+                    }
+                    HStack {
+                        TextField("https://custom-domain", text: $draft)
+                            .textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled()
+                        Button("Save") { saveDomain() }.disabled(draft.isEmpty)
+                    }
                 }
-                Section("About") {
-                    LabeledContent("App", value: "Re:anime X for iOS")
-                    LabeledContent("Status", value: "Early development")
-                    Text("Unofficial companion client. Use only services and content you are authorized to access.")
+
+                Section("Privacy") {
+                    Toggle("Block common ad hosts", systemImage: "shield.lefthalf.filled", isOn: $adBlockEnabled)
+                    Text("Uses an on-device WebKit content rule list for common advertising and pop-up hosts.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            }.navigationTitle("Settings").onAppear { draft = siteURL }
+
+                Section("Player") {
+                    Label("Native playback & system controls", systemImage: "play.rectangle.on.rectangle")
+                    Label("Picture in Picture", systemImage: "pip")
+                    Label("HLS offline packages", systemImage: "arrow.down.to.line")
+                    Text("Subtitle/audio track controls, custom gestures, chapter skipping and advanced PiP styling are still being ported.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                Section("About") {
+                    LabeledContent("Version", value: "0.2.0-dev")
+                    Link("Source code", destination: URL(string: "https://github.com/huzaifahshahid71-ops/ReAnimeX-iOS")!)
+                    Text("Independent, unofficial companion client. Use only services and content you are authorized to access.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Settings")
+            .onAppear { draft = siteURL }
+            .alert("Domain updated", isPresented: $showSaved) { Button("OK", role: .cancel) {} }
         }
+    }
+
+    private func saveDomain() {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: value), url.scheme == "https", url.host != nil else { return }
+        siteURL = url.absoluteString
+        showSaved = true
     }
 }
