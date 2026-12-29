@@ -1,0 +1,115 @@
+name: Cloud transfer benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      size_bytes:
+        description: "Dummy payload size in bytes (2 GB decimal by default; must remain below GitHub's 2 GiB per-asset limit)"
+        required: true
+        default: "2000000000"
+permissions:
+  contents: write
+concurrency:
+  group: cloud-transfer-benchmark
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Generate disposable dummy payload
+        id: generate
+        shell: bash
+        env:
+          SIZE_BYTES: ${{ inputs.size_bytes }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SIZE_BYTES" =~ ^[0-9]+$ ]] || (( SIZE_BYTES < 1 || SIZE_BYTES >= 2147483648 )); then
+            echo "size_bytes must be between 1 and 2,147,483,647." >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/payload" "$RUNNER_TEMP/download-source" "$RUNNER_TEMP/download-destination"
+          echo "Generating $SIZE_BYTES bytes of disposable random data..."
+          head -c "$SIZE_BYTES" /dev/urandom > "$RUNNER_TEMP/payload/benchmark.bin"
+          sha256sum "$RUNNER_TEMP/payload/benchmark.bin" | tee "$RUNNER_TEMP/source.sha256"
+          echo "size_bytes=$SIZE_BYTES" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cut -d' ' -f1 "$RUNNER_TEMP/source.sha256")" >> "$GITHUB_OUTPUT"
+      - name: Create temporary source and destination releases
+        id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          suffix="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          source_tag="transfer-bench-source-$suffix"
+          destination_tag="transfer-bench-destination-$suffix"
+          echo "source_tag=$source_tag" >> "$GITHUB_OUTPUT"
+          echo "destination_tag=$destination_tag" >> "$GITHUB_OUTPUT"
+          gh release create "$source_tag" --title "Temporary transfer benchmark source ($suffix)" --notes "Disposable random benchmark payload. Automatically deleted by the workflow." --target "$GITHUB_SHA"
+          gh release create "$destination_tag" --title "Temporary transfer benchmark destination ($suffix)" --notes "Disposable random benchmark payload. Automatically deleted by the workflow." --target "$GITHUB_SHA"
+      - name: Measure source upload, source download, destination upload and verification download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_TAG: ${{ steps.releases.outputs.source_tag }}
+          DESTINATION_TAG: ${{ steps.releases.outputs.destination_tag }}
+          SIZE_BYTES: ${{ steps.generate.outputs.size_bytes }}
+          EXPECTED_SHA256: ${{ steps.generate.outputs.sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          payload="$RUNNER_TEMP/payload/benchmark.bin"
+          source_dir="$RUNNER_TEMP/download-source"
+          destination_dir="$RUNNER_TEMP/download-destination"
+          report="$RUNNER_TEMP/benchmark-results.txt"
+          measure() {
+            label="$1"
+            shift
+            start_ns=$(date +%s%N)
+            "$@"
+            end_ns=$(date +%s%N)
+            elapsed=$(awk -v s="$start_ns" -v e="$end_ns" 'BEGIN { printf "%.3f", (e-s)/1000000000 }')
+            mib_s=$(awk -v b="$SIZE_BYTES" -v t="$elapsed" 'BEGIN { if (t > 0) printf "%.2f", (b/1048576)/t; else print "n/a" }')
+            printf '%s: %s seconds, %s MiB/s\n' "$label" "$elapsed" "$mib_s" | tee -a "$report"
+          }
+          : > "$report"
+          measure "Initial upload to source release" gh release upload "$SOURCE_TAG" "$payload#benchmark.bin"
+          rm -f "$payload"
+          measure "Download from source release" gh release download "$SOURCE_TAG" --pattern benchmark.bin --dir "$source_dir"
+          source_sha=$(sha256sum "$source_dir/benchmark.bin" | cut -d' ' -f1)
+          test "$source_sha" = "$EXPECTED_SHA256"
+          measure "Upload to destination release" gh release upload "$DESTINATION_TAG" "$source_dir/benchmark.bin#benchmark.bin"
+          rm -f "$source_dir/benchmark.bin"
+          measure "Download from destination release" gh release download "$DESTINATION_TAG" --pattern benchmark.bin --dir "$destination_dir"
+          destination_sha=$(sha256sum "$destination_dir/benchmark.bin" | cut -d' ' -f1)
+          test "$destination_sha" = "$EXPECTED_SHA256"
+          {
+            echo "## Cloud transfer benchmark"
+            echo
+            echo "- Runner: $RUNNER_OS / ubuntu-latest"
+            echo "- Payload: $SIZE_BYTES bytes"
+            echo "- SHA-256: $EXPECTED_SHA256"
+            echo "- Source and destination downloads both passed SHA-256 verification."
+            echo
+            echo '---'
+            cat "$report"
+            echo '---'
+            echo
+            echo "This measures GitHub Release asset transfers through this Actions runner; it is not a server-side GitHub copy."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary benchmark releases and tags
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SOURCE_TAG: ${{ steps.releases.outputs.source_tag }}
+          DESTINATION_TAG: ${{ steps.releases.outputs.destination_tag }}
+        shell: bash
+        run: |
+          set +e
+          for tag in "$SOURCE_TAG" "$DESTINATION_TAG"; do
+            if [[ -n "$tag" ]]; then
+              gh release delete "$tag" --yes --cleanup-tag || true
+            fi
+          done
