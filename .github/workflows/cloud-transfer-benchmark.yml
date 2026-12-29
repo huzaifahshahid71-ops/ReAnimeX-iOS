@@ -1,5 +1,8 @@
 name: Cloud transfer benchmark
 on:
+  push:
+    paths:
+      - '.github/workflows/cloud-transfer-benchmark.yml'
   workflow_dispatch:
     inputs:
       size_bytes:
